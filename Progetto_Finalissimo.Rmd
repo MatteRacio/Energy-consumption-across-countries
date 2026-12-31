@@ -1,0 +1,691 @@
+---
+output:
+  pdf_document: default
+  html_document: default
+---
+```{r, echo=FALSE, include=FALSE}
+library(readxl)
+library(mice)
+library(knitr) 
+library(leaps)
+library(car)
+library(faraway, quiet=TRUE)
+library(faraway)
+library(effects)
+library(GGally)
+library(ggplot2)
+library(kableExtra)
+library(ggplot2)
+library(dplyr)
+library(rnaturalearth)
+library(rnaturalearthdata)
+library(RColorBrewer)
+```
+
+```{r, echo=FALSE}
+dataset<- read_excel("~/Desktop/Progetto_finale/dataset_finale.xlsx")
+```
+
+```{r, echo=FALSE, include=FALSE}
+#Datatype
+str(dataset)
+dataset$Continent = as.factor(dataset$Continent)
+
+# Copia la colonna originale
+dataset$Continent2 <- as.character(dataset$Continent)
+# Unisci Nord e Sud America in "Americas"
+dataset$Continent2[dataset$Continent2 %in% c("North America", "South America")] <- "Americas"
+# Unisci Asia e Oceania in "Asia_Oceania"
+dataset$Continent2[dataset$Continent2 %in% c("Asia", "Oceania")] <- "Asia_Oceania"
+# Trasforma in fattore con livelli corretti
+dataset$Continent2 <- factor(dataset$Continent2)
+# Controlla il risultato
+table(dataset$Continent2)
+dataset$Continent2 = as.factor(dataset$Continent2)
+```
+
+\begin{center}
+{\LARGE \textbf{FINAL ASSIGNMENT - Energy consumption across countries}}\\[2em]
+{\large Racioppi Matteo (5410938)}
+\end{center}
+
+# 1) Exploratory analysis
+
+## 1.1) Dataset description
+
+All data used in this project refer to the __year 2022__. To create the dataset, I collected information from multiple sources regarding countries around the world. Data on electricity consumption were obtained from Our World in Data. Country area informations were retrieved from the Food and Agriculture Organization of the United Nations. All other social, economic, and environmental indicators were collected from the World Bank Group.
+
+The primary goal of this study is to explore and identify the economic, demographic and environmental factors that have the greatest influence on energy consumption across countries. By examining these relationships, the study seeks not only to understand the key drivers behind energy use but also to __construct a predictive model__ capable of estimating energy consumption based on the values of these covariates.
+
+To carry out this analysis, the response variable has been defined as __Energy__, representing the average energy consumption per person in each country, measured in kilowatt-hours (kWh)
+
+The dataset includes __175 countries__ from around the world, which serve as the statistical units for this analysis, and __19 covariates__ which are:  
+
+- CO2: total carbon dioxide (CO2) emissions of each country, expressed in gigagrams (Gg).
+
+- Max_temperature: average daily maximum temperature (°C).
+
+- Min_temperature: average daily minimum temperature (°C).
+
+- Life_expectancy: life expectancy of each country, expressed in years (year).
+
+- Fertility_rate:  total fertility rate, indicating the number of children a woman would be expected to have if she were to live through her childbearing years and experience age-specific fertility rates of the given year.
+
+- Obesity: percentage of adults aged 18 and older with a body mass index (BMI) of 30 kilograms per square meter or higher (%).
+
+- Area: total surface area of each country, measured in square kilometers (sq. km). It includes land area as well as inland bodies of water and certain coastal waterways.
+
+- GDP_per_capita: This variable represents the gross domestic product per capita, calculated as the total income generated through the production of goods and services within an economic territory during a given accounting period, divided by the total population. The indicator is expressed in current prices, without adjustments for inflation, and is reported in United States dollars (USD).
+
+- Renewable_electricity: share of electricity generated from renewable sources as a percentage of total electricity output (%).
+
+- Forest_area: percentage of a country’s total land area covered by forests, including both natural and planted stands of trees with a minimum height of 5 meters in situ, regardless of productivity (%).
+
+- Urban_pop: percentage of the total population living in urban areas(%)
+
+- Access_electricity: percentage of the population with access to electricity (%).
+
+- Density_pop: number of people per square kilometer of land area, calculated by dividing the midyear population by the total land area.
+
+- Grouth_pop: annual population growth rate, calculated as the exponential rate of increase in the midyear population from the previous year (t-1) to the current year (t), expressed as a percentage.
+
+- Agricolture_GDP: monetary value added by the agricultural sector to the country’s gross domestic product (GDP), expressed in United States dollars (USD).
+
+- Industry_GDP: monetary value added by the industrial sector to the country’s gross domestic product (GDP), expressed in United States dollars (USD).
+
+- Agricolture_land: percentage of a country’s total land area classified as agricultural land, which includes arable land, land under permanent crops, and land under permanent pastures (%).
+
+- Unemployment_rate: percentage of unemployed adults aged 25 and older. It is calculated as the ratio of unemployed adults in this age group to the total labor force of the same age range, which includes both employed and unemployed individuals.
+
+- Continent2: __categorical variable__ representing the continent to which each country belongs. The original variable Continent consisted of six levels: Europe, Asia, North America, South America, Oceania, and Africa. To simplify the analysis and address dimensionality concerns, these categories were regrouped into __four broader levels__: Europe, Africa, Americas (combining North and South America), and Asia_Oceania (combining Asia and Oceania). In the regression model, Africa is chosen as the __baseline__ category.
+
+The following table reports the __summary statistics__ for the quantitative variables that are not expressed as percentages. This provides an overview of their distribution and structure. For reasons of space, only a selection of these variables is presented.
+\begin{center}
+\small Table 1: summary statistics
+\end{center}
+```{r, echo=FALSE}
+kable(summary(dataset[, c(3,7,8,11,16)]))
+```
+
+## 1.2) Graphical representation of data
+
+Since the response variable takes only positive values, a _logarithmic transformation_ has been applied. This transformation maps the variable onto the entire set of real numbers, facilitating the regression analysis and improving interpretability.
+```{r, echo = FALSE, eval=FALSE}
+dataset$Energy <- log(dataset$Energy)
+```
+
+Figure 1 shows how the distribution changes after applying the logarithmic transformation, resulting in a more symmetric distribution.
+
+```{r, echo=FALSE, out.width="80%",out.height="100%", fig.align='center'}
+par(pty="s",mfrow=c(1,2))
+
+hist(dataset$Energy,
+     breaks = 20,             
+     freq = FALSE,            
+     col = "lightgrey",
+     main = "",
+     xlab = "Energy",
+     ylab = "Density")
+lines(density(dataset$Energy), col = "blue", lwd = 2)
+
+hist(log(dataset$Energy),
+     breaks = 20,             # numero di barre
+     freq = FALSE,            # densità anziché conteggi
+     col = "lightgrey",
+     main = "",
+     xlab = "log(Energy)",
+     ylab = "Density")
+lines(density(log(dataset$Energy)), col = "red", lwd = 2)
+```
+\vspace{-50pt}
+\begin{center}
+\small Figure 1: Histogram of Energy before and after the logarithmic transformation.
+\end{center}
+
+The Boxplot in figure 2 illustrates the distribution of energy consumption across the four continents. 
+\vspace{-30pt}
+```{r, echo=FALSE, out.width="60%",out.height="100%", fig.align='center'}
+boxplot(log(Energy) ~ Continent2, data = dataset, col = c("orange","lightgreen","yellow","lightpink"), xlab = "", cex.axis = 1)
+```
+\vspace{-40pt}
+\begin{center}
+\small Figure 2: Energy by Continents.
+\end{center}
+
+It can be observed that Africa and Asia_Oceania exhibit the highest variability in energy consumption, as indicated by their wider interquartile. This suggests that within these regions, countries differ substantially in terms of energy usage, likely due to differences in economic development, infrastructure, and energy access. Europe shows the highest average energy consumption, reflecting generally greater energy use per capita, possibly associated with industrialization and higher standards of living. Conversely, Africa records the lowest average consumption, highlighting limited access to energy resources and lower overall demand. The Americas occupy an intermediate position, with moderate variability and median values, indicating a more balanced distribution of energy consumption among countries in this region.
+Overall, the boxplot emphasizes both intercontinental disparities and the heterogeneity of energy consumption within continents, suggesting that socioeconomic and geographic factors play a crucial role in shaping energy usage patterns worldwide.
+
+In Figure 3, above the main diagonal, scatterplots between the response variable and some covariates are displayed, highlighting potential issues such as non-linearity. Along the main diagonal, density plots show the distribution of each variable. Below the diagonal, the correlation matrix quantifies the pairwise relationships between the variables, allowing the identification of strong positive or negative correlations.
+```{r, echo=FALSE, fig.align='center'}
+ggpairs(dataset,
+        columns = c("Energy", "Max_temperature", "Min_temperature", "Life_expectancy", "Fertility_rate", "GDP_per_capita", "Access_electricity", "Agriculture_GDP",
+                    "Industry_GDP"),
+        lower = list(continuous = wrap("cor", size = 2, stars = TRUE)),  
+        diag = list(continuous = wrap("densityDiag",fill = "lightgrey", color = "black")),            
+        upper = list(continuous = wrap("points", size = 0.1))) +
+  theme(
+    axis.text.x = element_text(size = 0),  
+    axis.text.y = element_text(size = 0),
+    strip.text.x = element_text(size = 5),  
+    strip.text.y = element_text(size = 5)
+  )
+```
+\begin{center}
+\small Figure 3: Scatterplots, Density plots and Correlation matrix.
+\end{center}
+The correlation matrix and scatterplots reveal several strong relationships. For example, a strong negative correlation can be observed between life expectancy and fertility rate, associating high fertility values with low life expectancy, while a positive correlation between life expectancy and access to electricity reflects increased electricity availability as life expectancy rises. This visualization clearly highlights variable distributions, relationships, and potential multicollinearity, guiding the selection of predictors for the model.
+
+# 2) Variable Selection
+
+```{r, echo=FALSE}
+#Lo eseguo effettivamente
+dataset$Energy <- log(dataset$Energy)
+```
+
+## 2.1) Best model according to AIC, BIC, Adjusted R squared and Mallow's Cp
+
+To determine the most relevant predictors, the __Best Subset Selection procedure__ was implemented. This technique systematically evaluates all possible combinations of the available covariates by fitting separate least squares regression models for each combination. For every model size, the subset that achieves the highest coefficient of determination (R²) is identified as the optimal model. This approach enhances the robustness of the regression analysis by selecting only those variables that contribute most significantly to the explanatory power of the model.
+
+The most appropriate regression model is determined by evaluating multiple selection criteria (__AIC__, __BIC__, __Mallow’s Cp__, and __Adjusted R²__). These measures, illustrated in the figure 4, assess models with different predictor counts to achieve an optimal trade-off between fit and parsimony.
+
+Following the preliminary variable selection phase, a comprehensive diagnostic analysis was performed to assess the validity of the regression assumptions. The analysis revealed a violation of normality, primarily attributable to a single influential observation, corresponding to the country Tuvalu. Tuvalu is an island nation in the Pacific Ocean, composed of 9 small islands, with characteristics that are extremely atypical compared to the other countries in the dataset. It has a land area of only 26 km² and a population of about 11.000 people, resulting in economic and energy consumption indicators that are far from the global averages. To mitigate this distortion and restore the integrity of the model, the observation was removed from the dataset. Furthermore, the diagnostics highlighted a non-linear relationship involving the variable GDP_per_capita, which, if left unaddressed, could compromise the accuracy of the model. To correct this issue and improve model fit, a logarithmic transformation was applied to GDP_per_capita, ensuring a more appropriate functional form for the analysis. Additionally, I decided to include an interaction term between Continent2 and GDP_per_capita, which enables the model to account for how the impact of income on energy consumption differs across continents.
+
+```{r, echo=FALSE}
+dataset2 <- dataset[-170, ]
+```
+
+```{r, echo=FALSE, include=FALSE}
+BSS2 = regsubsets(Energy ~ . - Entity - Code - Continent  + Continent2*GDP_per_capita, data=dataset2, nvmax = 24)
+summary(BSS2)
+```
+
+After implementing these adjustments, a new Best Subset Selection was conducted.
+
+```{r, echo=FALSE, out.width="100%",out.height="100%", fig.align='center' }
+#per calcolare aic 
+summ2 = summary(BSS2)
+aic2 = numeric(24)
+n = nrow(dataset2)
+for (k in 1:24) {
+  rss2 = summ2$rss[k]
+  aic2[k]= summ2$bic[k] - (k + 2) * log(n) + 2 * (k + 2)
+}
+
+```
+\vspace{-90pt}
+```{r, echo=FALSE}
+par(pty="s",mfrow=c(1,4),mar=c(2,1,2,1))
+
+# BIC
+plot(summ2$bic, type="b", pch=19, xlab = "", ylab = "", main = "Drop in BIC")
+abline (v=10,col = 2, lty=2)
+
+# Cp
+plot (summ2$cp, type="b", pch=19, xlab = "", ylab = "", main = "Mallow' Cp")
+abline (v=10,col = 2, lty=2)
+
+# R2
+plot (summ2$adjr2, type="b", pch=19, xlab = "", ylab = "", main = "Adjusted R^2")
+abline(v = 10, col = 2, lty = 2)
+
+#AIC
+plot(aic2, type="b", pch=19, xlab = "", ylab = "", main = "Drop in AIC")
+abline (v=10,col = 2, lty=2)
+```
+\vspace{-110pt}
+\begin{center}
+\small Figure 4: Model Comparison Criteria in the Best Subset Selection Approach.
+\end{center}
+
+Observing the plots in Figure 4, it is evident that the model comprising 10 covariates is the most appropriate:
+(Intercept), Max_temperature, Min_temperature, log(GDP_per_capita), Renewable_electricity, Access_electricity, Urban_pop, Agricultural_land and the 3 levels of Continent2 (Americas, Asia_Oceania and Europe). Since there is a problem of correlation between Max_temperature and Min_temperature I decided to take only one: Min_temperature. So the final Model has 9 covariates.
+```{r, echo=FALSE, include=FALSE}
+lm_best= lm(Energy ~ Min_temperature + GDP_per_capita + Renewable_electricity + Access_electricity + Urban_pop + Agricolture_land +Continent2, data = dataset)
+summary(lm_best)
+```
+
+```{r, echo=FALSE, include=FALSE}
+lm_best3 = lm(Energy ~  Min_temperature + log(GDP_per_capita) + Renewable_electricity + Access_electricity + Urban_pop + Agricolture_land +Continent2 , data = dataset2)
+summary(lm_best3)
+```
+
+## 2.2) K-fold Cross Validation 
+
+To assess the robustness of the previous variable selection procedure, an alternative approach was implemented using 10-fold cross-validation to evaluate models of varying sizes based on best subset selection. The data were randomly partitioned into 10 folds; for each iteration, subset selection was carried out on the training set comprising 9 folds, while the prediction error was calculated on the remaining fold.
+
+
+```{r}
+p = 24
+k = 10
+set.seed(104)
+folds = sample(1:k, nrow(dataset2), replace = TRUE)
+cv.errors = matrix(NA, k, p, dimnames = list(NULL, paste(1:p)))
+for(j in 1:k) {
+  best.fit = regsubsets(Energy ~ . - Entity - Code - Continent +
+                          Continent2*GDP_per_capita, 
+                        data = dataset2[folds != j,], nvmax = p)
+  for (i in 1:p) {
+    mat = model.matrix(as.formula(best.fit$call[[2]]), dataset2[folds == j, ]) 
+    coefi = coef(best.fit, id = i)
+    xvars = names(coefi)
+    pred = mat[, xvars] %*% coefi
+    cv.errors[j, i] = mean((dataset2$Energy[folds == j] - pred)^2)
+  } 
+}
+cv.mean = colMeans(cv.errors)
+```
+
+```{r, echo=FALSE, out.width="60%",out.height="100%", fig.align='center'}
+plot(cv.mean, type = "b", pch = 19,
+     xlab = "Number of predictors",
+     ylab = "CV Error",
+     main = "")
+abline (v=10,col = 2, lty=2)
+```
+
+\vspace{-20pt}
+\begin{center}
+\small Figure 5: Best model according to k-fold Cross-Validation.
+\end{center}
+
+As shown in Figure 5, the model that includes 10 variables achieves the lowest cross-validation error. This result is consistent with the outcome obtained using the previous selection approach.
+
+# 3) Collinearity
+Multicollinearity occurs when predictor variables in a regression model are strongly correlated, making it difficult to determine the distinct contribution of each variable. The Variance Inflation Factor (VIF) is typically used to detect this issue, with values near 1 indicating no collinearity and values above 10 signaling a potential problem. 
+
+\begin{center}
+\small Table 2: VIF values.
+\end{center}
+
+```{r,echo=FALSE}
+vif_values <- vif(lm_best3)  # calcola i VIF
+kable(t(vif_values[1:5]) )
+kable(t(vif_values[6:9]))
+```
+
+In this study, all VIF values remain below 10, suggesting that multicollinearity is not a major issue for the selected model.
+
+# 4) Diagnostics
+
+Model diagnostics are essential in regression analysis to evaluate the validity and reliability of a fitted model. They help identify potential issues such as non-normality of residuals, heteroscedasticity, non-linearity, and influential observations. Addressing these problems ensures more accurate estimates, valid inference, and better predictive performance.
+
+## 4.1) Homoschedasticity
+\vspace{-30pt}
+```{r, echo=FALSE, out.width="70%",out.height="100%", fig.align='center' }
+plot(fitted(lm_best3), residuals(lm_best3),
+     xlab="Fitted values", ylab="Residuals",
+     pch=19,cex=0.8)
+abline(h=0,col=2)
+```
+\vspace{-30pt}
+\begin{center}
+\small Figure 6: Residuals vs Fitted values plot.
+\end{center}
+
+The residual plot does not indicate significant problems of heteroscedasticity. The residuals appear randomly located around zero, without any systematic pattern, suggesting that the assumption of constant variance is adequately met.
+
+
+# 4.2) Linearity
+
+```{r, results='hide', echo=FALSE, out.width="70%",out.height="100%", fig.align='center' }
+sink("/dev/null")
+par(mfrow = c(2, 4))
+residualPlots(lm_best3, ask=FALSE)
+```
+\begin{center}
+\small Figure 7: Residuals vs Individual Predictors plot.
+\end{center}
+
+
+At the initial stage, GDP_per_capita did not display a clear linear relationship with the response variable, in contrast to the other predictors, which exhibited approximate linearity. To address this issue, a logarithmic transformation was applied to GDP_per_capita, resulting in a relationship that aligns more closely with the assumptions of linear regression. This improvement in linearity is clearly illustrated in Figure 7.
+
+## 4.3) Normality Assumption
+
+\vspace{-90pt}
+```{r, echo=FALSE}
+
+par(pty="s",mfrow=c(1,3))
+# Residui del modello
+res <- residuals(lm_best)
+
+# Soglia residui
+soglia <- -4
+
+# Trova le osservazioni sotto la soglia
+outliers <- which(res < soglia)
+
+# QQ-plot
+qqnorm(res, ylab = "Sample quantiles", main = "")
+qqline(res, col = "red")
+
+# Posizioni teoriche sull'asse x per i punti selezionati
+qq_vals <- qqnorm(res, plot.it = FALSE)  # calcola quantili teorici e residui
+x_out <- qq_vals$x[outliers]
+y_out <- qq_vals$y[outliers]
+
+# Etichetta i punti outlier
+text(x = x_out,
+     y = y_out,
+     labels = dataset[outliers, 1],  # prima colonna del dataset
+     pos = 4, col = "red", cex = 0.8)
+
+# Residui del modello
+res <- residuals(lm_best3)
+
+# Soglia residui
+soglia <- -4
+
+# Trova le osservazioni sotto la soglia
+outliers <- which(res < soglia)
+
+# QQ-plot
+qqnorm(res, ylab = "Sample quantiles", main = "")
+qqline(res, col = "red")
+
+# Posizioni teoriche sull'asse x per i punti selezionati
+qq_vals <- qqnorm(res, plot.it = FALSE)  
+x_out <- qq_vals$x[outliers]
+y_out <- qq_vals$y[outliers]
+
+residui <- resid(lm_best3)
+hist(residui,
+     breaks = 15,
+     freq = FALSE,          
+     col = "grey",
+     border = "white",
+     xlab = "Residuals",
+     ylab = "Density",
+     ylim = c(0, 1),
+     main = "")
+xfit <- seq(min(residui), max(residui), length = 100)
+lines(density(residui), col = "red", lwd = 2)
+```
+\vspace{-90pt}
+\begin{center}
+\small Figure 8: Q-Q plot with Tuvalu on the left, Q-Q plot withouth Tuvalu in the center and Histogram of residuals on the right.
+\end{center}
+
+As discussed earlier, the dataset initially contained an observation on the left tail that stood out sharply from the rest, clearly violating the assumption of normality. Once the observation corresponding to Tuvalu was removed, the residuals exhibited a distribution much more consistent with normality, as evidenced by the histogram closely following a bell-shaped curve. This improvement in normality is further confirmed by the Shapiro-Wilk test, supporting the adequacy of the model assumptions. The Hypotesis of the test are: 
+
+$$
+\left\{
+\begin{array}{l}
+H_0: \varepsilon \sim N(0, \sigma^2 I_n)) \\
+H_1: \text{Otherwise}
+\end{array}
+\right.
+$$
+
+```{r, echo=FALSE}
+shapiro.test(residuals(lm_best3))
+```
+
+Since the test statistic is high and the p-value exceeds 0.05, we fail to reject the null hypothesis, confirming that the data follow a normal distribution.
+
+## 4.4) Correlation
+
+Assessing the independence of residuals involves verifying the absence of spatial autocorrelation, which is particularly relevant when the data has a geographic component. Visualizing residuals on a spatial map allows for the detection of potential clustering or systematic patterns. Ideally, the residuals should be randomly dispersed across regions, without any noticeable trends or groupings, indicating that spatial independence is satisfied.
+
+```{r, echo=FALSE, out.width="80%",out.height="100%", fig.align='center'}
+world <- ne_countries(scale = "medium", returnclass = "sf")
+
+residui_df <- dataset2 %>%
+  mutate(residuo = resid(lm_best3)) %>%
+  select(Code, residuo)
+world <- left_join(world, residui_df, by = c("iso_a3" = "Code"))
+
+ggplot(data = world) +
+  geom_sf(aes(fill = residuo), color = "black", size = 0.2) +
+  scale_fill_gradientn(
+    colours = c("blue","white", "red"),  
+    values = scales::rescale(c(min(world$residuo, na.rm = TRUE),
+                               0,
+                               max(world$residuo, na.rm = TRUE))),
+    na.value = "darkgrey"
+  ) +
+  theme_minimal() +
+  labs(
+    fill = "Residuals",
+    title = "",
+    subtitle = ""
+  ) +
+  theme(
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    legend.position = "bottom",      # legenda in basso
+    legend.key.width = unit(2, "cm")
+  )
+```
+\begin{center}
+\small Figure 9: Spatial Distribution of Residuals
+\end{center}
+
+The spatial distribution of residuals, illustrated in Figure 9, reveals that neighboring regions often share residuals of similar sign, suggesting the presence of spatial clustering. For example, in Central Europe, several countries exhibit consistently low residuals, which could reflect the impact of effective energy policies and sustainable practices. Conversely, in Central Africa, clusters of negative residuals may be linked to limited access to electricity infrastructure. Similar regional patterns can also be observed in South and North America, as well as across parts of Asia and Oceania, hinting that geographic proximity may coincide with shared economic, environmental, or infrastructural characteristics influencing energy consumption.
+
+Due to the presence of residual correlation, the estimated standard errors are likely underestimated, which leads to confidence and prediction intervals that are too narrow. Consequently, the p-values of some predictors may appear smaller than they actually are, increasing the risk of incorrectly identifying certain variables as statistically significant. A widely adopted solution to this issue is the application of Generalized Least Squares (GLS), which explicitly incorporates the correlation structure among residuals into the estimation process.
+
+## 4.5) Unusual observation
+- __Outliers and High leverage point__
+
+As previously discussed, one observation (Tuvalu) was removed from the dataset because it violated the normality assumption of the model. Although this observation exhibited relatively low leverage, it had a very high standardized residual. In subsequent diagnostic checks, it did not appear to be an influential point; however, its removal was still considered necessary to ensure compliance with the normality assumption.
+\vspace{-30pt}
+
+
+```{r, echo=FALSE, out.width="80%",out.height="100%", fig.align='center'}
+# Calcola influenze, leverage e residui standardizzati
+infl <- influence(lm_best3)
+hat <- infl$hat
+rsta <- rstandard(lm_best3)
+
+# Parametri e soglia leverage
+p <- length(coef(lm_best3))
+n <- nobs(lm_best3)
+cutoff <- 2 * p / n  # soglia leverage
+
+# Plot base
+plot(hat, rsta,
+     xlab = "Leverage", ylab = "Standardized residuals",
+     pch = 19, cex = 0.8,
+     xlim = c(0, max(hat) * 1.2),
+     ylim = c(min(rsta) * 1.4, max(rsta) * 1.4))
+
+# Linee orizzontali ±3 residui
+abline(h = c(-3, 3), col = "red", lty = 2)
+
+# Linea verticale leverage cutoff
+abline(v = cutoff, col = "blue")
+
+# Individua gli outlier con leverage alto
+outlier_index <- which(hat > cutoff)
+
+# Etichette dai valori della prima colonna del dataset
+text(hat[outlier_index], rsta[outlier_index],
+     labels = dataset2[[1]][outlier_index],  # prima colonna del dataset
+     pos = 4, cex = 0.8, col = "darkgreen")
+```
+\vspace{-30pt}
+\begin{center}
+\small Figure 10: Outliers and High Leverage points
+\end{center}
+Certain observations show high leverage due to extreme values in the predictor variables. For example, North Korea and Tajikistan have very low GDP per capita and limited energy infrastructure, while Canada exhibits very high GDP per capita and energy consumption. Papua New Guinea also lies at an extreme of the data distribution. Despite their high leverage, all these points have standardized residuals within the range of -3 to 3, indicating that they do not strongly deviate from the model’s predicted values.
+
+- __Influential Points__
+
+Influential points are observations that have a disproportionate impact on the estimated regression coefficients. They can distort the model’s results and lead to misleading conclusions. One common measure to detect influential points is the Cook’s distance, which combines the leverage and the size of the residual for each observation. As a general guideline, observations with a Cook’s distance greater than 0.5 are considered potentially influential and need further investigations.
+
+\begin{center}
+\small Table 3: Max Cook-Distance
+\end{center}
+```{r, echo=FALSE}
+# Calcola Cook's distance
+cook <- cooks.distance(lm_best3)
+
+# Trova l'indice del valore massimo
+idx_max <- which.max(cook)
+
+# Crea il data.frame con il nome dell'osservazione e il valore massimo
+max_cook_df <- data.frame(
+  Observation = dataset2[idx_max, 1],   # prima colonna del dataset
+  Cook_distance = cook[idx_max]
+)
+
+# Mostra la tabella con kable
+kable(max_cook_df, row.names = FALSE)
+```
+The observation with the highest Cook’s distance is North Korea. However, since its value is well below the threshold of 0.5, we can conclude that now there are no influential points in our model that could adversely affect the results.
+
+# 5) Best Model
+
+
+```{r, echo=FALSE}
+lm_final = lm(Energy ~  Min_temperature + log(GDP_per_capita) + Renewable_electricity + Access_electricity + Urban_pop + Agricolture_land + Continent2 , data = dataset2)
+summary(lm_final)
+```
+
+## 5.1) Interpretation of the parameters
+
+The baseline category for the continent variable is Africa, meaning that all continent coefficients represent the expected difference in energy consumption compared to Africa, holding all other predictors constant.
+The interpretation of each coefficient is keeping the other predictors constant at their mean values:
+
+- $\beta_0$ = 2.66 $\Leftrightarrow$ $e^{2.66}$ = 14.30: The estimated intercept of the model is 14.30, which represents the baseline energy consumption (in the units used in the dataset) when all predictor variables are equal to zero. Essentially, it provides a reference level of energy usage before considering the effects of the explanatory variables.
+
+- $\beta_1$ = -0.031: For every 1°C increase in the minimum temperature, average energy consumption decreases by about 0.031 kWh, suggesting that colder countries tend to consume more energy.
+
+- $\beta_2$ = 0.69 $\Leftrightarrow$ $e^{0.69}$ = 1.99: A 1-unit increase in GDP per capita is associated with an increase of about 1.99 kWh in average energy consumption per person. This reflects a strong positive relationship between economic wealth (measured in USD) and energy use, meaning that as countries become wealthier, their per capita energy consumption tends to rise significantly.
+
+- $\beta_3$ = -0.005074: For each 1 percentage point increase in renewable electricity share, energy consumption decreases by 0.005 kWh, indicating that countries with higher renewable shares might rely on more efficient energy systems or policies.
+
+- $\beta_4$ = 0.011812: For each additional 1% of the population with access to electricity, energy consumption increases by 0.012 kWh, as more people gain the ability to use electricity.
+
+- $\beta_5$ = 0.0066: A 1% increase in urban population corresponds to an increase of 0.0066 kWh in energy consumption, reflecting the higher energy demand in urbanized areas.
+
+- $\beta_6$ = -0.0048: A 1% increase in agricultural land is associated with a reduction of 0.0048 kWh in energy consumption, which might indicate that more rural/agricultural countries consume less energy.
+
+- $\beta_7$ = -0.046: Being located in the Americas is associated with an expected decrease of 0.046 kWh in energy consumption compared to Africa, holding all other variables constant.
+
+- $\beta_8$ = 0.28: Countries in Asia and Oceania are expected to consume 0.281 kWh more energy on average than African countries, controlling for all other predictors.
+
+- $\beta_9$ = -0.22: Countries in Europe are expected to consume 0.219 kWh less energy on average than African countries, given the same values for other variables.
+
+## 5.2) Uncertainties
+
+\begin{center}
+\small Table 4: 95\% Confidence Intervals
+\end{center}
+```{r, echo=FALSE}
+conf_intervals <- confint(lm_final)
+kable(conf_intervals)
+```
+The __standard errors__ of the coefficients are generally small, indicating precise and reliable estimates. Key predictors such as GDP per capita and minimum temperature exhibit particularly low standard errors, suggesting high confidence in the magnitude and direction of their effects on energy consumption. This is supported by the __95% confidence intervals__, which show that higher GDP per capita strongly increases energy use, while higher minimum temperatures and larger agricultural land slightly reduce it. Access to electricity and urban population contribute positively but modestly, and renewable electricity shows a small negative effect. Some variables, like the continent dummies, have larger standard errors, reflecting greater uncertainty due to smaller sample sizes or higher variability within these groups. In this case, only Asia and Oceania shows a likely positive difference compared to Africa, while Americas and Europe are not clearly different. Overall, the pattern of standard errors and confidence intervals supports the robustness of the model and highlights which factors reliably influence energy consumption and which remain uncertain.
+
+The __Residual Standard Error (RSE)__ of 0.478 kWh indicates that, on average, the model's predictions deviate from the actual per-person energy consumption by about 0.48 kWh. Considering that the response variable represents the average energy consumption per capita, this relatively low value suggests that the model captures the observed variations across most countries well, with fairly small discrepancies from the real data.
+
+## 5.3) T_Test
+
+The t-test is used to assess whether an individual regression coefficient ($\beta_j$) is significantly different from zero. The hypotheses are: 
+$$
+\left\{
+\begin{array}{l}
+H_0: \beta_j = 0 \\
+H_1: \beta_j \neq 0
+\end{array}
+\right.
+$$
+A small p-value (< 0.05) indicates strong evidence against $H_0$, suggesting that the predictor has a meaningful impact on the response variable.
+
+All predictors are significant except for the continent dummies where only Asia_Oceania show a notable effect; the others have no clear impact on energy consumption.
+
+## 5.4) Comparing models
+
+Analysis of variance (ANOVA) can be used to evaluate whether the inclusion of additional predictors significantly improves a regression model. The null hypothesis states that the additional variables have no effect:
+$$
+\left\{
+\begin{array}{l}
+H_0: \text{Narrow model} \\
+H_1: \text{Full model}
+\end{array}
+\right.
+$$
+In this context, we compare the full model, which includes the Continent2 variable, with a reduced model that excludes it. A small p-value would indicate that Continent2 contributes significantly to the model, whereas a large p-value suggests that its inclusion is not statistically warranted.
+
+```{r, echo=FALSE}
+lm_test = lm(Energy ~ Min_temperature +log(GDP_per_capita) + Renewable_electricity + Access_electricity + Urban_pop + Agricolture_land, data = dataset2)
+```
+
+```{r, echo=FALSE}
+anova(lm_test, lm_final)
+```
+Given the ANOVA p-value of __0.0004054__, we can conclude that the Continent2 variable significantly improves the model. Its inclusion provides meaningful information, and removing it would lead to a statistically worse fit.
+
+## 5.5) Goodness of fit
+
+The model’s $R^2$ value is __0.9104__, indicating that the model is able to explain on average the 91% of the variability of the energy consumption. This high $R^2$ suggests a very good fit, meaning the model captures the main patterns in the data and provides reliable predictions for energy consumption across countries.
+
+# 6) Prediction
+
+To illustrate the predictive performance of our model, we consider a new observation representing a hypothetical country with the following characteristics: an average minimum temperature of __5°C__, a GDP per capita of __41.083 USD__, __26.1%__ of electricity generated from renewable sources, __100%__ electricity access, __81.8%__ urban population, __51.69%__ agricultural land, and located in __Europe__. Using these values, we can obtain a predicted average energy consumption per capita (in kWh) along with a confidence interval.
+
+
+\begin{center}
+\small Table 5: Prediction with and without logarithm 
+\end{center}
+```{r}
+new_data = data.frame(
+  Min_temperature = 5,
+  GDP_per_capita = 41083 ,
+  Renewable_electricity = 26.1,
+  Access_electricity= 100,
+  Urban_pop = 81.8,
+  Agricolture_land = 51.69,
+  Continent2 = "Europe"
+)
+
+```
+
+```{r}
+pred =predict(lm_final, newdata = new_data, interval = "prediction", level = 0.95)
+```
+
+```{r, echo=FALSE}
+pred_original <- exp(pred)
+kable(pred)
+kable(pred_original)
+```
+
+The model predicts a log-transformed average energy consumption of approximately 10.99 (95% CI: 10,03 – 11,95). Back-transforming from the logarithmic scale, this corresponds to an expected energy consumption of about 59350 kWh per capita, with a 95% confidence interval ranging from 22695 to 155209 kWh.
+
+
+# 7) Simulation
+
+The scatter plot below shows the observed Energy consumption versus the simulated values. Each point corresponds to a country, and the red dashed line represents the ideal relationship, indicating perfect agreement between observed and simulated energy values.
+
+```{r, out.width="80%",out.height="100%", fig.align='center'}
+n <- nrow(dataset2)
+X <- model.matrix(lm_final)
+beta_hat <- coef(lm_final)
+sigma_hat <- summary(lm_final)$sigma
+Y_sim <- X %*% beta_hat + rnorm(n, mean = 0, sd = sigma_hat)
+plot(dataset2$Energy, Y_sim,
+     xlab = "Observed response",
+     ylab = "Simulated Response",
+     pch = 16, col = "black")
+abline(0, 1, col = "red", lwd = 3, lty = 1)
+```
+\begin{center}
+\small Figure 11: Scatterplot of Y observed and Y simulated
+\end{center}
+
+Overall, most points lie close to the red line, indicating that the simulation closely reproduces the observed data. The high $R^2$ value further confirms that the simulated responses capture the majority of the variability in energy consumption. However, a few observations show slight deviations from the line, suggesting that for certain countries the simulation under or over estimates energy use.
+
+# 8) Conclusions
+
+In this project, it was analyzed the determinants of average energy consumption per person across countries. Using a multiple linear regression model, we found that key predictors such as GDP per capita, minimum temperature, urban population, and access to electricity significantly influence energy use, while the effect of continent was less clear. Through regression diagnostics, it was possible to verify the assumptions regarding error terms and linearity, as well as to ensure that no influential points were present. The R² of 0.91 demonstrates excellent goodness of fit, capturing most of the variability in energy consumption. Predictions for new observations, both in log and original scale, along with simulation checks, confirm that the model can reliably estimate energy consumption for countries not included in the original dataset. Overall, the analysis provides strong insights into the factors driving energy demand and offers a reliable tool for prediction and policy guidance.
+
+
+
+
+
+
+
+
+
